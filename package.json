@@ -1,0 +1,20 @@
+{
+  "name": "codex-email-shaoli",
+  "version": "0.15.0",
+  "description": "少鵹 · Codex Windows 邮件控制台",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node lib/index.js",
+    "test": "node --test test/*.test.mjs",
+    "doctor": "node scripts/doctor.mjs"
+  },
+  "dependencies": {
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4"
+  },
+  "private": true
+}

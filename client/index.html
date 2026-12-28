@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>少鵹 · Codex 邮件控制台</title>
+<style>
+* { box-sizing: border-box }
+body { background: #eff4f4; color: #17313b; margin: 0 auto; max-width: 860px; padding: 24px; font: 14px/1.7 system-ui,'Microsoft YaHei UI',sans-serif }
+header, nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+h1 { margin: 0; font-size: 24px; letter-spacing: .03em }
+#login { color: #196556; font-weight: 600 }
+button { cursor: pointer; font: inherit; background: white; border: 1px solid #c7d8d8; border-radius: 8px; padding: 6px 12px; color: #234c55 }
+#panel .group { background: white; padding: 18px 22px; border-color: #d6e1e1 }
+#panel .group-title { color: #145c5e; font-size: 16px }
+#panel .group-desc, #panel .hint { opacity: .83 }
+#panel .bottom { position: sticky; bottom: 0; padding: 8px 18px 14px; background: #fbfefd; border-radius: 12px; box-shadow: 0 -4px 22px #18343816 }
+#panel .bottom .actions button:first-child { color: white; background: #106458; padding-inline: 22px }
+#panel .bottom .actions { margin: 0 }
+#panel .bottom .msg { margin: 0 0 7px }
+#panel .key { overflow-wrap: anywhere }
+#panel .group > textarea { min-height: 76px }
+input, textarea, select { background-color: #f9fbfb; accent-color: #106458 }
+@media(max-width:600px) { body { padding: 12px } #panel .row { grid-template-columns: 1fr; gap: 2px } }
+</style>
+<header>
+  <h1>少鵹 · Codex 邮件控制台</h1>
+  <nav><button id="probe">检查登录</button><button id="quit">退出后台</button></nav>
+</header>
+<div id="login"></div>
+<main id="panel" class="shaoli-set"></main>
+<script src="/client.js"></script>
+</html>

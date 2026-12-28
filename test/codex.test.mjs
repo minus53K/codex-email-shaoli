@@ -114,6 +114,10 @@ test('Codex：真实 App Server + 本地模型 + 模拟 QQ 邮箱，重启后回
   }
   await receive(15, 'task', 'new ' + ws.id + ' 测试')
   assert.equal(smtp.received.length, 2)
+  const [created] = Object.values(state.codex.sessions)
+  await controller.releasing.get(created.threadId)
+  assert.equal(controller.loaded.has(created.threadId), false)
+  assert.ok(rpc.proc, '回合完成后取消线程订阅，收信进程继续运行')
   const ref = Object.keys(state.threads).findLast(key => /^[a-f0-9]{6}$/.test(key))
   const proc = rpc.proc
   rpc.close()

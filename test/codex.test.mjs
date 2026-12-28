@@ -17,6 +17,7 @@ import { buildMailTool } from '../lib/agentmail.js'
 import { ApprovalRelay } from '../lib/approvals.js'
 import { startFakeSmtp } from './_helpers.mjs'
 import { restoreId } from '../lib/commands.js'
+import { notifyDesktopTurns } from '../lib/desktop-notify.js'
 
 class LocalServer extends AppServer {
   constructor(home, url) {
@@ -170,4 +171,43 @@ test('审批只生效一次，回答绑定机主，附件仅从当前工作区�
   assert.equal(sent[2].attachments[0].content.toString(), '答案')
   await assert.rejects(tool(process.execPath))
   assert.equal(restoreId('12345678', [{ sessionId: 'session-12345678a' }, { sessionId: 'session-12345678b' }]), null)
+})
+
+test('桌面占用时使用队列，按客户端消息编号认领结果并跳过邮件回合通知', async t => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'shaoli-desktop-')))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const config = structuredClone(DEFAULTS)
+  Object.assign(config, { enabled: true, awayMode: true })
+  config.codex.workspaces = [folder]
+  const state = { desktopNotifications: { since: 10, seen: {} } }
+  const notified = []
+  const deps = {
+    loadConfig: () => config, getState: () => state, saveState() {}, logger: console,
+    notifier: { async notifyDesktopTurn(_cfg, _session, turn) { notified.push(turn.id); return true } },
+  }
+  const rpc = new AppServer()
+  rpc.connect = async () => {}
+  const mail = { id: 'mail', completedAt: 11, status: 'completed', items: [
+    { type: 'userMessage', clientId: 'shaoli-fixture' }, { type: 'agentMessage', text: '邮件结果' },
+  ] }
+  const desktop = { id: 'desktop', completedAt: 12, status: 'completed', items: [{ type: 'agentMessage', text: '桌面结果' }] }
+  let queued
+  rpc.call = async (method, params) => {
+    if (method === 'thread/start') return { thread: { id: 'thread-test' } }
+    if (method === 'thread/resume') throw new Error('thread thread-test already has an active writer')
+    if (method === 'thread/queue/add') { queued = params; return {} }
+    if (method === 'thread/turns/list') return { data: [desktop, mail] }
+    assert.fail(method)
+  }
+  const controller = new Controller(deps, rpc)
+  const session = await controller.create({ workspaceId: controller.workspaces()[0].id, sessionId: 'fixture' })
+  controller.loaded.clear()
+  const input = [{ type: 'text', text: '测试' }]
+  assert.deepEqual(await controller.prompt({ sessionId: session.sessionId, requestId: 'shaoli-fixture', content: input }), { queued: true })
+  assert.deepEqual(queued, { threadId: 'thread-test', input, clientUserMessageId: 'shaoli-fixture' })
+  const result = await controller.wait({ afterSeq: 'shaoli-fixture', timeoutMs: 100 })
+  assert.equal(result.output.records[0].event.data.content[0].text, '邮件结果')
+  await notifyDesktopTurns(controller, deps)
+  await notifyDesktopTurns(controller, deps)
+  assert.deepEqual(notified, ['desktop'])
 })

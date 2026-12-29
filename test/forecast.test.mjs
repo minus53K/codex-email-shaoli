@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DEFAULTS } from '../lib/config.js'
 import { EMPTY_STATE } from '../lib/state.js'
-import { checkForecast, forecastText, readForecast } from '../lib/forecast.js'
+import { checkForecast, fetchForecast, forecastText, readForecast } from '../lib/forecast.js'
 import { recordLimits } from '../lib/quota.js'
 import { execute } from '../lib/commands.js'
 import { parseCommand } from '../lib/parser.js'
@@ -70,6 +70,69 @@ test('首次只展示，重启后新预告经本机 SMTP 发送一次，正文�
   assert.match(mail.body, /#k:你的任务口令\nquota/)
   assert.doesNotMatch(mail.body, /untrusted|invalid\.example|已恢复/)
   assert.equal(state.quota, undefined)
+})
+
+test('直接读取两站预测，同帖对齐、跨日换算、版本缓存与独立降级', async () => {
+  const now = Date.now()
+  const base = Math.floor(now / 60000) * 60000
+  const feed = sample(firstId, now)
+  const end = iso(base + 25 * 3600000 - 1)
+  feed.events[0].official_window = { start_at: iso(base + 3600000), end_at: end }
+  const signal = { tweet_id: firstId, window: { target_kind: 'deadline', target_at: end } }
+  const odds = { mode: 'announced', updated_at: iso(now), official_signal: signal, probabilities: { commitment: 0.93 } }
+  const post = { id: firstId, action: 'announce', author: 'thsottiaux' }
+  const estimate = { basis: 'model', from: iso(base + 17 * 3600000), through: iso(base + 22.5 * 3600000) }
+  const event = { status: 'announced', type: 'direct_reset', estimate, posts: [post] }
+  let downloads = 0
+  let revision = 'a'.repeat(64)
+  const get = async url => {
+    if (url.endsWith('/feed')) return feed
+    if (url.endsWith('/forecast')) return odds
+    if (url.endsWith('/status')) return { schemaVersion: 1, product: 'codex', revision }
+    if (url.endsWith('/recent')) {
+      downloads++
+      return { schemaVersion: 1, events: [event] }
+    }
+    throw new Error('unexpected URL')
+  }
+  const config = { enabled: true, codex: { resetForecast: true }, operator: { allowFrom: ['test@example.com'] } }
+  const state = { forecast: { initialized: true, seen: [] } }
+  const sent = []
+  const deps = { getState: () => state, loadConfig: () => config, saveState() {}, logger: console,
+    fetchForecast: previous => fetchForecast(previous, get),
+    reply: async mail => { sent.push(mail); return { ok: true } } }
+  await checkForecast(deps)
+  await checkForecast(deps)
+  assert.equal(downloads, 1)
+  assert.equal(sent.length, 1)
+  assert.match(sent[0].text, /AIHOT 预测.*至.*\n距预测时段开始/)
+  assert.match(sent[0].text, /Codex Reset 预测.*前重置的概率为 93%/)
+  const quota = await execute({ config, state, command: parseCommand('quota') })
+  assert.match(quota.body, /AIHOT 预测/)
+  assert.doesNotMatch(quota.body, /距预计时段开始/)
+  const during = Date.parse(estimate.from) + 1000
+  const later = { forecast: { ...state.forecast, checkedAt: during } }
+  assert.match(forecastText(later, config, during), /当前处于预测时段/)
+  assert.doesNotMatch(forecastText(later, config, during), /93%/)
+  revision = 'b'.repeat(64)
+  post.id = nextId
+  signal.tweet_id = nextId
+  await checkForecast(deps)
+  assert.equal(downloads, 2)
+  assert.doesNotMatch(forecastText(state, config), /AIHOT 预测|93%/)
+  signal.tweet_id = firstId
+  deps.fetchForecast = previous => fetchForecast(previous, async url => {
+    if (url.includes('aihot.news')) throw new Error('offline')
+    return get(url)
+  })
+  await checkForecast(deps)
+  assert.match(forecastText(state, config), /93%/)
+  assert.equal(sent.length, 1)
+  feed.signal = null
+  Object.assign(odds, { mode: 'baseline', official_signal: null, probabilities: { rounded_24h: 20, rounded_48h: 40 } })
+  await checkForecast(deps)
+  assert.match(forecastText(state, config), /24 小时.*20%.*48 小时.*40%/)
+  assert.equal(sent.length, 1)
 })
 
 test('失败不记已发，重试前核对有效性，关闭后不请求第三方，断网可独立查个人额度', async () => {

@@ -212,7 +212,7 @@ function buildPanel(host) {
   var quota = group("额度与重置预告", "启用少鵹后，每 2 分钟检查个人额度。5 小时和每周额度分别用尽、从用尽恢复时通知白名单首位，不受离开模式影响。发 quota 可查询。", [
     quotaStatus,
     switchRow("接收 Tibo 公开重置预告", function () { return draft.codex.resetForecast; }, function (v) { draft.codex.resetForecast = v; }),
-    el("div", { class: "hint", text: "每 10 分钟读取第三方 codex-reset.com 公开数据，不提交邮箱和账号读数。首次只展示，后续新预告才发信。预告时间仅供参考。" }),
+    el("div", { class: "hint", text: "每 10 分钟查询 Codex Reset 和 AIHOT 的公开数据。首次只展示，后续新预告才发信。AIHOT 提供预测时段，Codex Reset 提供截至指定时间的重置概率。个人用量和邮箱留在本机。" }),
     bindNumber("codex", "resetLeadMinutes", draft, "个人重置提前量（分钟）", "0 关闭，建议 15，最多 240。仅提醒有用量的窗口。"),
   ]);
   var notify = group("离开模式与通知", "离开模式开启后额外发送回合通知和锁屏提醒。任务回执、结果与批复独立发送。", [

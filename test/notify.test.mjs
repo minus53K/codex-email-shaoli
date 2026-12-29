@@ -127,7 +127,8 @@ test('内置默认即详细档：完成信含工作区全路径/提问摘录/回
   const body = sent[0].text
   assert.match(body, /工作区：D:\\projects\\minha/, '全路径')
   assert.match(body, /会话：长任务/)
-  assert.match(body, /状态：已完成 · 第 3 轮/)
+  assert.match(body, /状态：已完成 · 会话 .+ · 用时/)
+  assert.match(body, /#k:你的任务口令/)
   assert.match(body, /本轮提问：帮我跑个长任务/)
   assert.match(body, /最后回复：任务结果如下/)
   assert.match(body, /回窗口：http:\/\/127\.0\.0\.1:17361/)
@@ -167,7 +168,7 @@ test('无任何摘录来源时：整行消失，不留"本轮提问："标签残
   await new Promise((r) => setImmediate(r))
   assert.equal(sent.length, 1)
   assert.doesNotMatch(sent[0].text, /本轮提问|最后回复/, '空值行被 tidyText 收掉')
-  assert.match(sent[0].text, /状态：已完成 · 第 7 轮/)
+  assert.match(sent[0].text, /状态：已完成 · 会话 .+ · 用时/)
 })
 
 test('renderTemplate + tidyText 两段管线：空变量塌陷不留孤行', async () => {

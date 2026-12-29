@@ -52,9 +52,21 @@ test('完成：idle + 复核通过 → 回信正文，任务 done', async () => 
   assert.equal(sent.length, 1)
   assert.match(sent[0].subject, /new ✔ aaaa1111 完成/)
   assert.match(sent[0].text, /周报已完成/)
-  assert.match(sent[0].text, /完成，用时 \d+ 分/)
+  assert.match(sent[0].text, /完成，用时 \d+ 秒/)
+  assert.match(sent[0].text, /#k:你的任务口令\n请继续上一步/)
   assert.match(sent[0].text, /▶ 速用：log aaaa1111/, '完成信自带速用行')
   assert.equal(task.status, 'done')
+})
+
+test('结果信保留提交时的档位，桌面队列不会误报少鵹设置', async () => {
+  for (const queued of [false, true]) {
+    const task = baseTask({ queued, model: 'test-sol', effort: 'medium', startedAt: Date.now() - 65000 })
+    const { runner, sent } = harness({ waits: [idleWith('完成')], task })
+    await runner.start(task)
+    assert.match(sent[0].text, /用时 1 分/)
+    assert.match(sent[0].text, queued ? /桌面队列/ : /test-sol · 中（medium）/)
+    if (queued) assert.doesNotMatch(sent[0].text, /test-sol/)
+  }
 })
 
 test('假 idle 防线：复核发现还在跑 → 继续等，不误报完成', async () => {

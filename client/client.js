@@ -125,6 +125,9 @@ function buildPanel(host) {
 
   /* 状态栏（学习 0.5.4 的精简约定：只留要紧的） */
   var statusBox = el("div", { class: "status" });
+  var quotaStatus = el("div", { class: "status" });
+  quotaStatus.style.whiteSpace = "pre-line";
+  quotaStatus.style.overflowWrap = "anywhere";
   function renderStatus() {
     statusBox.innerHTML = "";
     var ready = cache.ready;
@@ -138,6 +141,7 @@ function buildPanel(host) {
     }
     statusBox.appendChild(el("div", { class: ready ? "ok" : "warn", text: ready ? "邮箱设置已保存" : "待配置 · " + [...missing].join("、") }));
     var rt = cache.runtime || {};
+    quotaStatus.textContent = [rt.quota, rt.forecast].filter(Boolean).join("\n\n");
     var tick = rt.lastTick ? new Date(rt.lastTick.at).toLocaleTimeString() : "—";
     var wd = rt.watchdog || {};
     var actions = { baseline: '已就绪，等待新邮件', skip: '暂无新邮件', process: '已处理来信' };
@@ -205,6 +209,12 @@ function buildPanel(host) {
   ]);
 
   /* 通知 */
+  var quota = group("额度与重置预告", "启用少鵹后，每 2 分钟检查个人额度。5 小时和每周额度分别用尽、从用尽恢复时通知白名单首位，不受离开模式影响。发 quota 可查询。", [
+    quotaStatus,
+    switchRow("接收 Tibo 公开重置预告", function () { return draft.codex.resetForecast; }, function (v) { draft.codex.resetForecast = v; }),
+    el("div", { class: "hint", text: "每 10 分钟读取第三方 codex-reset.com 公开数据，不提交邮箱和账号读数。首次只展示，后续新预告才发信。预告时间仅供参考。" }),
+    bindNumber("codex", "resetLeadMinutes", draft, "个人重置提前量（分钟）", "0 关闭，建议 15，最多 240。仅提醒有用量的窗口。"),
+  ]);
   var notify = group("离开模式与通知", "离开模式开启后额外发送回合通知和锁屏提醒。任务回执、结果与批复独立发送。", [
     switchRow("离开模式", function () { return draft.awayMode; }, function (v) { draft.awayMode = v; }),
     switchRow("启用通知", function () { return draft.notify.enabled; }, function (v) { draft.notify.enabled = v; }),
@@ -356,6 +366,7 @@ function buildPanel(host) {
   host.appendChild(basic);
   host.appendChild(gateGroup);
   host.appendChild(projects);
+  host.appendChild(quota);
   host.appendChild(notify);
   host.appendChild(exposure);
   host.appendChild(exec);

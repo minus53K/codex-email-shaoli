@@ -4,8 +4,44 @@ import { modelOf, modelCatalog } from '../lib/session-view.js'
 import { execute, findModelMatches } from '../lib/commands.js'
 import { parseCommand } from '../lib/parser.js'
 import { DEFAULTS } from '../lib/config.js'
+import { Controller } from '../lib/controller.js'
+import { EventEmitter } from 'node:events'
 
 const SID = 'session-bbbb2222333344445555666677778888'
+
+test('少鵹目录和默认模型统一中档，保留不支持中档的原生选择，过滤隐藏模型', async () => {
+  const rpc = new EventEmitter()
+  rpc.connect = async () => {}
+  const option = reasoningEffort => ({ reasoningEffort })
+  const low = { model: 'first', defaultReasoningEffort: 'low', supportedReasoningEfforts: ['low','medium'].map(option) }
+  rpc.call = async method => method === 'config/read' ? { config: { model: 'first', model_reasoning_effort: 'ultra' } }
+    : { data: [low, { ...low, model: 'second', isDefault: true }, { ...low, model: 'hidden', hidden: true },
+      { ...low, model: 'legacy', supportedReasoningEfforts: [option('low')] }] }
+  const c = new Controller({ getState: () => ({}) }, rpc)
+  const result = await c.modelCatalog()
+  assert.deepEqual(result.default, { provider: 'openai', model: 'first', effort: 'medium' })
+  assert.deepEqual(result.providers[0].models.map(m => m.defaultEffort), ['medium','medium','low'])
+  c.db.sessions[SID] = { model: 'legacy' }
+  assert.equal(c.effortFor(SID), 'low')
+  c.db.sessions[SID] = { model: 'first' }
+  assert.equal(c.effortFor(SID), 'medium')
+  c.db.sessions[SID].effort = 'low'
+  assert.equal(c.effortFor(SID), 'low')
+})
+
+test('邮件选择模型支持中英文，省略档位用中，提示标星与实际选择一致', async () => {
+  const { ctx, selected } = fakeCtx()
+  ctx.sessionController.modelCatalog = async () => ({
+    default: { provider: 'openai', model: 'test', effort: 'medium' },
+    providers: [{ id: 'openai', models: [{ id: 'test', defaultEffort: 'low', efforts: ['low','medium','high'] }] }],
+  })
+  for (const suffix of [' 高', '', '中', ' high', ' 中']) {
+    const result = await run(ctx, 'model bbbb2222 test' + suffix)
+    if (suffix === '中') { assert.match(result.body, /没有匹配/); continue }
+    assert.match(result.body, /low \/ medium★ \/ high/)
+  }
+  assert.deepEqual(selected.map(s => s.effort), ['high','medium','high','medium'])
+})
 const cat = {
   default: { provider: 'deepseek', model: 'v4-pro' },
   providers: [

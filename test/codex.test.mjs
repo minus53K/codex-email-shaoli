@@ -45,6 +45,7 @@ class LocalServer extends AppServer {
   }
 
   call(method, params, timeout) {
+    if (method === 'turn/start') (this.turnEfforts ??= []).push(params.effort)
     if (params.modelProvider) params = { ...params, modelProvider: 'fixture' }
     return super.call(method, params, timeout)
   }
@@ -115,6 +116,8 @@ test('Codex：真实 App Server + 本地模型 + 模拟 QQ 邮箱，重启后回
   }
   await receive(15, 'task', 'new ' + ws.id + ' 测试')
   assert.equal(smtp.received.length, 2)
+  assert.match(smtp.decode(0).body, /中（medium）/)
+  assert.match(smtp.decode(1).body, /中（medium）/)
   const [created] = Object.values(state.codex.sessions)
   await controller.releasing.get(created.threadId)
   assert.equal(controller.loaded.has(created.threadId), false)
@@ -124,6 +127,7 @@ test('Codex：真实 App Server + 本地模型 + 模拟 QQ 邮箱，重启后回
   rpc.close()
   await once(proc, 'exit')
   await receive(16, 'Re: task [sha-ref:' + ref + ']', '请继续')
+  assert.deepEqual(rpc.turnEfforts, ['medium', 'medium'])
   assert.equal(smtp.received.length, 4)
   const [session] = Object.values(state.codex.sessions)
   assert.equal(Object.keys(state.codex.sessions).length, 1)

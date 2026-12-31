@@ -80,9 +80,10 @@ test('直接读取两站预测，同帖对齐、跨日换算、版本缓存与�
   feed.events[0].official_window = { start_at: iso(base + 3600000), end_at: end }
   const signal = { tweet_id: firstId, window: { target_kind: 'deadline', target_at: end } }
   const odds = { mode: 'announced', updated_at: iso(now), official_signal: signal, probabilities: { commitment: 0.93 } }
-  const post = { id: firstId, action: 'announce', author: 'thsottiaux' }
+  const post = { id: firstId, action: 'announce', author: 'thsottiaux', publishedAt: iso(now - 60_000) }
   const estimate = { basis: 'model', from: iso(base + 17 * 3600000), through: iso(base + 22.5 * 3600000) }
-  const event = { status: 'announced', type: 'direct_reset', estimate, posts: [post] }
+  const event = { status: 'announced', type: 'direct_reset', estimate, posts: [post],
+    schedule: { from: feed.events[0].official_window.start_at, through: end } }
   let downloads = 0
   let revision = 'a'.repeat(64)
   const get = async url => {
@@ -116,6 +117,7 @@ test('直接读取两站预测，同帖对齐、跨日换算、版本缓存与�
   assert.doesNotMatch(forecastText(later, config, during), /93%/)
   revision = 'b'.repeat(64)
   post.id = nextId
+  post.publishedAt = iso(now - 120_000)
   signal.tweet_id = nextId
   await checkForecast(deps)
   assert.equal(downloads, 2)
@@ -132,6 +134,51 @@ test('直接读取两站预测，同帖对齐、跨日换算、版本缓存与�
   Object.assign(odds, { mode: 'baseline', official_signal: null, probabilities: { rounded_24h: 20, rounded_48h: 40 } })
   await checkForecast(deps)
   assert.match(forecastText(state, config), /24 小时.*20%.*48 小时.*40%/)
+  assert.equal(sent.length, 1)
+})
+
+test('AIHOT 可独立发现公告，忽略冲突的概率窗口，确认后清除预告', async () => {
+  const now = Date.now()
+  const feed = sample(firstId, now)
+  feed.signal.kind = 'candidate'
+  const start = now + 3600000
+  const event = { type: 'direct_reset', status: 'announced',
+    schedule: { from: iso(start), through: iso(start + 24 * 3600000) },
+    estimate: { basis: 'model', from: iso(start + 8 * 3600000), through: iso(start + 13 * 3600000) },
+    posts: [{ id: nextId, author: 'thsottiaux', action: 'announce', publishedAt: iso(now - 120000) }] }
+  let revision = 'a'.repeat(64)
+  let feedAvailable = true
+  const get = async url => {
+    if (url.endsWith('/feed')) {
+      if (!feedAvailable) throw new Error('offline')
+      return feed
+    }
+    if (url.endsWith('/status')) return { schemaVersion: 1, product: 'codex', revision }
+    if (url.endsWith('/recent')) return { schemaVersion: 1, events: [event] }
+    return { mode: 'announced', updated_at: iso(now), probabilities: { commitment: 0.93 },
+      official_signal: { tweet_id: nextId, window: { target_kind: 'deadline', target_at: iso(start - 1) } } }
+  }
+  const config = { enabled: true, codex: { resetForecast: true }, operator: { allowFrom: ['owner@example.com'] } }
+  const state = { forecast: { initialized: true, seen: [] } }
+  const sent = []
+  const deps = { loadConfig: () => config, getState: () => state, saveState() {}, logger: console,
+    fetchForecast: cache => fetchForecast(cache, get),
+    reply: async mail => { sent.push(mail); return { ok: true } } }
+  await checkForecast(deps)
+  const quota = await execute({ config, state, command: parseCommand('quota') })
+  assert.equal(state.forecast.current.id, nextId)
+  assert.match(quota.body, /AIHOT 预测/)
+  assert.match(quota.body, new RegExp(nextId))
+  assert.doesNotMatch(quota.body, /93%/)
+  assert.equal(sent.length, 1)
+  feedAvailable = false
+  await checkForecast(deps)
+  assert.equal(state.forecast.current.id, nextId)
+  assert.equal(sent.length, 1)
+  event.status = 'confirmed'
+  revision = 'b'.repeat(64)
+  await checkForecast(deps)
+  assert.equal(state.forecast.current, null)
   assert.equal(sent.length, 1)
 })
 
